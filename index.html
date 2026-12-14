@@ -386,7 +386,7 @@ button,input,select,textarea{font-family:inherit}
     <span class="brand"><span class="delc-wm">delc<b>ATTENDANCE</b></span></span>
     <span class="nspacer"></span>
     <span class="nuser"><span class="avatar" id="av"></span><span class="un" id="un"></span></span>
-    <a class="nav-apps delc-hbtn" href="https://delcdata.github.io/DELCAppsHub/" title="Back to the DELC Apps Hub">Apps</a>
+    <a class="nav-apps delc-hbtn" href="https://delcdata.github.io/DELCAppsHub/" title="Back to the DELC Apps Hub Home page">Home</a>
     <button class="nav-out delc-hbtn" onclick="doLogout()">Sign out</button>
     <div class="seg" id="tabs"></div>
   </div>
@@ -1124,6 +1124,14 @@ function printYears(){
   var session=DelcAuth.getSession();
   if(canUseApp(session))startApp(String(session.username||"").toLowerCase(),session.displayName);
 })();
+</script>
+<script id="delc-home-link">/* 2026-12-13: the header's Home button (was "Apps") goes back to the Hub you came from.
+   The Hub pages remember themselves in localStorage "delc_hub_home"; only the TEST Hub needs a redirect. */
+(function(){var RX=/^https:\/\/delcdata\.github\.io\/DELCAppsHub\/(index\.html)?([?#].*)?$/i;
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');
+if(!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||!RX.test(a.href))return;
+var h='';try{h=localStorage.getItem('delc_hub_home')||'';}catch(x){}
+if(/^https:\/\/delcdata\.github\.io\/DELCAppsHub\/test\/$/i.test(h)){e.preventDefault();location.href=h;}},true);})();
 </script>
 </body>
 </html>
