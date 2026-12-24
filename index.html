@@ -220,6 +220,12 @@ button,input,select,textarea{font-family:inherit}
 .mini-tot b{color:var(--label);font-size:15px;font-weight:600;margin-left:4px}
 .addrow{display:flex;gap:8px;flex-wrap:wrap}
 .preset{border:1.5px dashed var(--fill-2);background:transparent;border-radius:980px;padding:8px 14px;font-size:13px;font-weight:600;color:var(--navy);cursor:pointer}
+.hol-sub{font-size:12px;font-weight:400;color:var(--label-2)}
+.sp-row{display:flex;justify-content:space-between;align-items:center;gap:4px 14px;flex-wrap:wrap;width:100%;text-align:left;font:inherit;font-size:15px;color:inherit;background:var(--card,#fff);border:1px solid #dbe1ea;border-radius:12px;padding:12px 14px;margin:0 0 8px;cursor:pointer}
+.sp-row:hover,.sp-row:focus-visible{border-color:var(--navy)}
+.sp-row b{font-weight:600}.sp-row span{color:var(--label-2);font-size:14px}
+.grid>.card{min-width:0}.tbl .delta{white-space:nowrap}
+.tbl tr.mid td{font-size:13px;color:var(--label-2);background:rgba(27,50,84,.035);padding-top:8px;padding-bottom:8px}
 .preset:hover{background:var(--fill);border-style:solid;border-color:transparent}
 
 /* offering count */
@@ -464,19 +470,27 @@ function dayStats(iso){
 }
 function defaultWeek(){var t=todayIso(),a=sundays(),s=a.filter(function(k){return k<=t;});return s.length?s[s.length-1]:(a.length?a[a.length-1]:isoAdd(t,-new Date(t+"T12:00:00").getDay()));}
 function hasData(d){return !!d&&(d.services.length>0||n(d.online)!==0||n(d.other)!==0||n(d.plate)!==0);}
-function sundays(){return Object.keys(DAYS).filter(function(k){return new Date(k+"T12:00:00").getDay()===0&&hasData(DAYS[k]);}).sort();}
-/* a "week" = the Sunday plus any services Mon–Sat after it */
+/* a "week" = the Sunday plus any services Mon–Sat BEFORE it (2026-12-24: Christmas Eve money is deposited with the next Sunday's) */
+function weekSunday(iso){return isoAdd(iso,(7-new Date(iso+"T12:00:00").getDay())%7);}
+/* every week with something entered, incl. an upcoming Sunday that only has weekday services so far */
+function weeks(){var o={};Object.keys(DAYS).forEach(function(k){if(hasData(DAYS[k]))o[weekSunday(k)]=1;});return Object.keys(o).sort();}
+/* same, but an upcoming Sunday waits until it is entered, so part of a week doesn't skew trends and averages */
+function sundays(){var t=todayIso();return weeks().filter(function(k){return k<=t||hasData(DAYS[k]);});}
+function lastBudget(iso){var k=Object.keys(DAYS).filter(function(x){return x<iso&&n(DAYS[x].budget)&&weekSunday(x)===x;}).sort().pop();return k?n(DAYS[k].budget):0;}
+/* the Sunday's record holds the week's deposit bags; make one if a bag is typed before Sunday is entered */
+function sunRow(sun){return DAYS[sun]||(DAYS[sun]={budget:lastBudget(sun),online:0,other:0,plate:0,notes:"",deposit:{},services:[]});}
 function weekStats(sun){
   var r=dayStats(sun)||{date:sun,budget:0,online:0,other:0,unsplit:0,off8:0,off10:0,offSpecial:0,att8:0,att10:0,attSpecial:0,kids:0,onlineViews:0,plates:0,offering:0,attendance:0};
-  for(var i=1;i<7;i++){var k=isoAdd(sun,i),s=dayStats(k);if(!s)continue;
+  if(!DAYS[sun]&&sun>=todayIso())r.budget=lastBudget(sun);
+  for(var i=1;i<7;i++){var k=isoAdd(sun,-i),s=dayStats(k);if(!s)continue;
     ["online","other","unsplit","off8","off10","offSpecial","att8","att10","attSpecial","kids","onlineViews","plates","offering","attendance"].forEach(function(f){r[f]+=s[f];});}
   return r;
 }
-function lyFor(iso){var k=isoAdd(iso,-364);if(!DAYS[k]||!hasData(DAYS[k]))return null;var w=weekStats(k);return {date:k,offering:w.offering,attendance:w.attendance};}
+function lyFor(iso){var k=isoAdd(iso,-364);if(weeks().indexOf(k)<0)return null;var w=weekStats(k);return {date:k,offering:w.offering,attendance:w.attendance};}
 function lyYear(iso){return +(iso||S.week||todayIso()).slice(0,4)-1;}
 function ytd(){
   var y=(S.week||todayIso()).slice(0,4),thru=S.week||todayIso(),o=0,b=0;
-  sundays().forEach(function(k){if(k.slice(0,4)===y&&k<=thru){var w=weekStats(k);o+=w.offering;b+=w.budget;}});
+  weeks().forEach(function(k){if(k.slice(0,4)===y&&k<=thru){var w=weekStats(k);o+=w.offering;b+=w.budget;}});
   return {offering:o,budget:b};
 }
 
@@ -516,6 +530,7 @@ var TABS=[
   ["calendar","Calendar",'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
   ["trends","Trends",'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'],
   ["years","Years",'<rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="7" width="4" height="14" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/>'],
+  ["holidays","Holidays",'<path d="M12 3l2.6 5.6 6 .7-4.4 4.2 1.1 6L12 16.6 6.7 19.5l1.1-6L3.4 9.3l6-.7z"/>'],
   ["log","Weekly Log",'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>']
 ];
 (function(){var l=document.getElementById("login-logo");if(l)l.innerHTML=window.DELC?DELC.logoImg():'<img src="'+DELC_MARK_NAVY+'" alt="DELC" style="width:64px;height:auto;margin:0 auto 10px;display:block">';})();
@@ -550,7 +565,7 @@ function setTab(t){
   S.tab=t;
   document.getElementById("tabs").innerHTML=TABS.map(function(x){return '<button class="'+(x[0]===t?"on":"")+'" onclick="setTab(\''+x[0]+'\')"><svg viewBox="0 0 24 24">'+x[2]+'</svg><span>'+x[1]+'</span></button>';}).join("");
   var w=document.getElementById("wrap");
-  w.innerHTML='<div class="panel">'+({overview:pgOverview,calendar:pgCalendar,trends:pgTrends,years:pgYears,log:pgLog})[t]()+'</div>';
+  w.innerHTML='<div class="panel">'+({overview:pgOverview,calendar:pgCalendar,trends:pgTrends,years:pgYears,holidays:pgHolidays,log:pgLog})[t]()+'</div>';
   window.scrollTo({top:0});
 }
 function rerender(){var y=scrollY;setTab(S.tab);window.scrollTo({top:y});}
@@ -576,7 +591,7 @@ function statusPill(ok,txtOk,txtBad){return ok===null?'':'<span class="status '+
 
 /* ═══════════════════ OVERVIEW ═══════════════════ */
 function pgOverview(){
-  var all=sundays(),i=all.indexOf(S.week);if(i<0){S.week=all[all.length-1];i=all.length-1;}
+  var all=weeks(),i=all.indexOf(S.week);if(i<0){S.week=all[all.length-1];i=all.length-1;}
   var w=weekStats(S.week),p=i>0?weekStats(all[i-1]):null,ly=lyFor(S.week),Y=ytd();
   var last12=all.slice(Math.max(0,i-11),i+1).map(weekStats),avgAtt=last12.reduce(function(s,x){return s+x.attendance;},0)/last12.length;
   // budget to date: weekly budget × weeks elapsed is in the workbook as YTD budget
@@ -586,18 +601,19 @@ function pgOverview(){
   var gAtt=gauge(attRef?w.attendance/attRef:0,1.5,"var(--s-10am)",w.attendance+"",ly?"Attendance vs. same week "+lyYear():"Attendance vs. 12-week average",ly?(w.attendance-ly.attendance>=0?"+":"")+(w.attendance-ly.attendance)+" vs. "+ly.attendance+" last year":"avg "+Math.round(avgAtt),'<span class="status flat">'+Math.round(attRef?w.attendance/attRef*100:0)+'% of '+(ly?"last year":"average")+'</span>');
 
   function row(k,cur,prev,money,color,cls){return '<tr class="'+(cls||"")+'"><td class="k">'+(color?'<i class="sw" style="background:'+color+'"></i>':'')+k+'</td><td>'+(money?fC(cur,0):cur)+'</td><td style="color:var(--label-2)">'+(p?(money?fC(prev,0):prev):"—")+'</td><td>'+delta(cur,prev,money)+'</td></tr>';}
-  var giveRows=row("8:00 AM plate",w.off8,p&&p.off8,1,"var(--s-8am)")+row("10:00 AM plate",w.off10,p&&p.off10,1,"var(--s-10am)")+(w.unsplit||(p&&p.unsplit)?row("Plate (not by service)",w.unsplit,p&&p.unsplit,1,"var(--s-unsplit)"):"")+row("Online giving",w.online,p&&p.online,1,"var(--s-online)")+row("Other income",w.other+w.offSpecial,p&&(p.other+p.offSpecial),1,"var(--s-other)")+row("Total",w.offering,p&&p.offering,1,null,"tot");
-  var attRows=row("8:00 AM",w.att8,p&&p.att8,0,"var(--s-8am)")+row("10:00 AM",w.att10,p&&p.att10,0,"var(--s-10am)")+(w.attSpecial||(p&&p.attSpecial)?row("Other services",w.attSpecial,p&&p.attSpecial,0,"var(--s-other)"):"")+row("Total attendance",w.attendance,p&&p.attendance,0,null,"tot")+row('<span style="color:var(--label-2)">&nbsp;&nbsp;includes children</span>',w.kids,p&&p.kids,0)+row('<span style="color:var(--label-2)">Online views <small>(not in total)</small></span>',w.onlineViews,p&&p.onlineViews,0);
+  var giveRows=row("8:00 AM plate",w.off8,p&&p.off8,1,"var(--s-8am)")+row("10:00 AM plate",w.off10,p&&p.off10,1,"var(--s-10am)")+(w.unsplit||(p&&p.unsplit)?row("Plate (not by service)",w.unsplit,p&&p.unsplit,1,"var(--s-unsplit)"):"")+row("Online giving",w.online,p&&p.online,1,"var(--s-online)")+(w.offSpecial||(p&&p.offSpecial)?row("Weekday / holiday plate",w.offSpecial,p&&p.offSpecial,1,"var(--s-other)"):"")+row("Other income",w.other,p&&p.other,1,"var(--s-other)")+row("Total",w.offering,p&&p.offering,1,null,"tot");
+  var attRows=row("8:00 AM",w.att8,p&&p.att8,0,"var(--s-8am)")+row("10:00 AM",w.att10,p&&p.att10,0,"var(--s-10am)")+(w.attSpecial||(p&&p.attSpecial)?row("Weekday / holiday",w.attSpecial,p&&p.attSpecial,0,"var(--s-other)"):"")+row("Total attendance",w.attendance,p&&p.attendance,0,null,"tot")+row('<span style="color:var(--label-2)">&nbsp;&nbsp;includes children</span>',w.kids,p&&p.kids,0)+row('<span style="color:var(--label-2)">Online views <small>(not in total)</small></span>',w.onlineViews,p&&p.onlineViews,0);
 
   return '<div class="ph"><div><div class="eyebrow">Week of</div><div class="pt">'+fD(S.week,{month:"long",day:"numeric",year:"numeric"})+'</div></div>'+
     '<div class="fr"><button class="btn btn-icon" '+(i>0?'onclick="S.week=\''+all[i-1]+'\';rerender()"':'disabled style="opacity:.35"')+' aria-label="Previous week">‹</button>'+
     '<button class="btn btn-icon" '+(i<all.length-1?'onclick="S.week=\''+all[i+1]+'\';rerender()"':'disabled style="opacity:.35"')+' aria-label="Next week">›</button>'+
-    '<button class="btn" onclick="printWeek(\''+S.week+'\')">🖨 Print weekly report</button><button class="btn btn-navy" onclick="openDay(\''+S.week+'\')">Open Sunday sheet</button></div></div>'+
+    '<button class="btn" onclick="printWeek(\''+S.week+'\')">🖨 Print weekly report</button><button class="btn btn-navy" onclick="openDay(\''+S.week+'\')">Open Sunday sheet</button><button class="btn" onclick="openSpecial()">+ Add Weekday / Holiday</button></div></div>'+
     '<div class="grid g3" style="margin-bottom:16px">'+gGive+gYtd+gAtt+'</div>'+
     '<div class="grid g2" style="margin-bottom:16px">'+
       '<div class="card"><div class="card-h"><div class="card-t">Giving</div><div class="card-s">'+(p?"vs. "+fDs(all[i-1]):"")+'</div></div><div style="overflow-x:auto"><table class="cmp"><thead><tr><th>Source</th><th>This week</th><th>Last week</th><th>Change</th></tr></thead><tbody>'+giveRows+'</tbody></table></div></div>'+
       '<div class="card"><div class="card-h"><div class="card-t">Attendance</div><div class="card-s">'+(p?"vs. "+fDs(all[i-1]):"")+'</div></div><div style="overflow-x:auto"><table class="cmp"><thead><tr><th>Service <small style="font-weight:400">(in person + children)</small></th><th>This week</th><th>Last week</th><th>Change</th></tr></thead><tbody>'+attRows+'</tbody></table></div></div>'+
     '</div>'+
+    midweekCard(S.week)+
     '<div class="card"><div class="card-h"><div class="card-t">Giving mix</div><div class="card-s">where this week\'s giving came from</div></div>'+mixBars([["This week",w],["Last week",p],["12-week average",avgStats(last12)]])+legend([["8:00 AM","var(--s-8am)"],["10:00 AM","var(--s-10am)"],["Online","var(--s-online)"],["Other","var(--s-other)"]])+'</div>';
 }
 function avgStats(list){var r={off8:0,off10:0,unsplit:0,online:0,other:0,offSpecial:0,offering:0};list.forEach(function(x){for(var k in r)r[k]+=x[k]/list.length;});return r;}
@@ -631,7 +647,7 @@ function pgCalendar(){
   var monthDays=Object.keys(DAYS).filter(function(k){return k.slice(0,7)===ym;}).map(dayStats);
   var mOff=monthDays.reduce(function(s,x){return s+x.offering;},0),mAtt=monthDays.reduce(function(s,x){return s+x.attendance;},0),mSvc=monthDays.reduce(function(s,x){return s+x.services;},0),mBud=monthDays.reduce(function(s,x){return s+x.budget;},0);
   return '<div class="ph"><div><div class="eyebrow">Click any day to add or edit its services</div><div class="pt">Calendar</div></div>'+
-    '<div class="fr"><button class="btn" onclick="S.calMonth=\''+todayIso().slice(0,7)+'\';rerender()">Today</button><button class="btn btn-navy" onclick="openDay(\''+nextSunday()+'\')">+ Next Sunday</button></div></div>'+
+    '<div class="fr"><button class="btn" onclick="S.calMonth=\''+todayIso().slice(0,7)+'\';rerender()">Today</button><button class="btn btn-navy" onclick="openDay(\''+nextSunday()+'\')">+ Add Sunday</button><button class="btn" onclick="openSpecial()">+ Add Weekday / Holiday</button></div></div>'+
     '<div class="card" style="padding:18px 18px 20px">'+
       '<div class="cal-head"><button class="btn btn-icon" onclick="shiftMonth(-1)" aria-label="Previous month">‹</button><div class="cal-month">'+mName+'</div><button class="btn btn-icon" onclick="shiftMonth(1)" aria-label="Next month">›</button>'+
       '<span class="nspacer"></span>'+legend([["8:00 AM","var(--s-8am)"],["10:00 AM","var(--s-10am)"],["Other services","var(--s-other)"]]).replace('class="legend"','class="legend cal-legend" style="margin:0"')+'</div>'+
@@ -647,14 +663,60 @@ function fmtTime(t){if(!t)return "";var h=+t.slice(0,2),mm=t.slice(3,5);return (
 function shiftMonth(k){var y=+S.calMonth.slice(0,4),m=+S.calMonth.slice(5,7)-1+k;var d=new Date(y,m,1,12);S.calMonth=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");rerender();}
 function nextSunday(){var t=todayIso(),d=new Date(t+"T12:00:00").getDay();return isoAdd(t,(7-d)%7);}
 
+/* ═══════════════════ WEEKDAY & HOLIDAY SERVICES (2026-12-23) ═══════════════════
+   Saved on their own date in att_days; weekStats() counts Mon–Sat services with the Sunday after. */
+function easter(y){var a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),q=h+l-7*m+114;
+  return y+"-"+String(Math.floor(q/31)).padStart(2,"0")+"-"+String(q%31+1).padStart(2,"0");}
+var HOLIDAYS=[
+  {key:"xeve",  name:"Christmas Eve",    type:"holy",on:function(y){return [y+"-12-24"];},svcs:[["Christmas Eve — early","16:00"],["Christmas Eve — late","19:00"]]},
+  {key:"xday",  name:"Christmas Day",    type:"holy",on:function(y){return [y+"-12-25"];},svcs:[["Christmas Day","10:00"]]},
+  {key:"ash",   name:"Ash Wednesday",    type:"mid", on:function(y){return [isoAdd(easter(y),-46)];}},
+  {key:"lent",  name:"Lenten Wednesday", type:"mid", on:function(y){var e=easter(y);return [-39,-32,-25,-18,-11].map(function(d){return isoAdd(e,d);});}},
+  {key:"maundy",name:"Maundy Thursday",  type:"holy",on:function(y){return [isoAdd(easter(y),-3)];}},
+  {key:"good",  name:"Good Friday",      type:"holy",on:function(y){return [isoAdd(easter(y),-2)];}},
+  {key:"easter",name:"Easter Sunday",    sunday:true,on:function(y){return [easter(y)];}}
+];
+/* the date to offer: a service from the last 3 weeks that still has nothing entered, else the next one coming up */
+function holidayDate(h){var t=todayIso(),y=+t.slice(0,4),all=h.on(y-1).concat(h.on(y),h.on(y+1));
+  return all.find(function(d){return d>=isoAdd(t,-21)&&(d>=t||!hasData(DAYS[d]));});}
+function openSpecial(){
+  D.iso=null;
+  var list=HOLIDAYS.map(function(h){return {h:h,d:holidayDate(h)};}).sort(function(a,b){return a.d<b.d?-1:1;});
+  document.getElementById("sheet-root").innerHTML='<div class="sheet-bg" onclick="if(event.target===this)closeSheet()"><div class="sheet" style="max-width:560px" role="dialog" aria-label="Add a weekday or holiday service">'+
+    '<div class="sheet-top"><div class="sheet-title"><div><h2>Weekday / holiday service</h2><div class="sub">Counted and deposited with the Sunday that follows</div></div><button class="btn btn-sm" onclick="closeSheet()">Close</button></div></div>'+
+    '<div class="sheet-body">'+list.map(function(x){return '<button class="sp-row" onclick="openDay(\''+x.d+'\',\''+x.h.key+'\')"><b>'+x.h.name+'</b><span>'+fD(x.d,{weekday:"short",month:"short",day:"numeric",year:"numeric"})+(hasData(DAYS[x.d])?' · entered':'')+'</span></button>';}).join("")+
+    '<div class="card" style="margin:14px 0 12px"><label class="lbl" for="sp-date">Another date</label><div class="fr"><input class="inp" type="date" id="sp-date" value="'+todayIso()+'" style="flex:1;min-width:150px;max-width:220px"><button class="btn btn-navy" onclick="var v=document.getElementById(\'sp-date\').value;if(v)openDay(v,\'any\')">Open that day</button></div></div>'+
+    '</div></div></div>';
+}
+/* put the holiday's services on the open sheet — same names and times as the last time it was held */
+function addHoliday(iso,hk){
+  var L=D.draft.services;
+  if(hk==="any"){if(!L.length)L.push(mkSvc("other"));return;}
+  var h=HOLIDAYS.find(function(x){return x.key===hk;});if(!h||h.sunday)return;
+  var is=function(s){return String(s.name||"").indexOf(h.name)===0;};
+  if(L.some(is))return;
+  var prev=Object.keys(DAYS).filter(function(k){return k<iso&&DAYS[k].services.some(is);}).sort().pop();
+  var rows=prev?DAYS[prev].services.filter(is).map(function(s){return [s.name,s.time||""];}):(h.svcs||[[h.name,"19:00"]]);
+  rows.forEach(function(r){var s=mkSvc(h.type);s.name=r[0];s.time=r[1];L.push(s);});
+}
+function midweekDays(sun){var o=[];for(var i=6;i>0;i--){var k=isoAdd(sun,-i);if(hasData(DAYS[k]))o.push(k);}return o;}
+function midNames(iso){var o=[],last="";DAYS[iso].services.forEach(function(s){var n=s.name||svcType(s.type).name,i=n.indexOf(" — "),b=i>0?n.slice(0,i):"";o.push(b&&b===last?n.slice(i+3):n);last=b;});return esc(o.join(", "))||"Giving only";} // "Christmas Eve — early, late"
+function midweekCard(sun){
+  var days=midweekDays(sun);
+  return '<div class="card" style="margin-bottom:16px"><div class="card-h"><div class="card-t">Weekday &amp; holiday services</div><div class="card-s">'+fDs(isoAdd(sun,-6))+' – '+fDs(isoAdd(sun,-1))+' · deposited with Sunday, '+fDs(sun)+'</div></div>'+
+    (days.length?days.map(function(k){var s=dayStats(k);return '<button class="sp-row" onclick="openDay(\''+k+'\')"><b>'+fD(k,{weekday:"short",month:"short",day:"numeric"})+' · '+midNames(k)+'</b><span>'+s.attendance+' people · '+fC(s.offering,0)+'</span></button>';}).join("")
+      :'<div class="card-s">None entered for this week.</div>')+'</div>';
+}
+function logMidRow(k){var s=dayStats(k);return '<tr class="mid" onclick="openDay(\''+k+'\')"><td colspan="2">↳ '+fD(k,{weekday:"short",month:"short",day:"numeric"})+' · '+midNames(k)+'</td><td class="r">'+fC(s.offering,0)+'</td><td></td><td></td><td></td><td class="r">'+s.attendance+'</td><td></td><td class="r">'+s.onlineViews+'</td><td></td></tr>';}
+
 /* ═══════════════════ DAY SHEET (like the F&B event page) ═══════════════════ */
 var D={iso:null,draft:null,tab:"services",countSvc:0};
-function openDay(iso){
+function openDay(iso,hk){
   var src=DAYS[iso],isSun=new Date(iso+"T12:00:00").getDay()===0;
   D.iso=iso;D.tab="services";D.countSvc=0;
-  var lastB=(function(){var k=sundays().filter(function(x){return x<iso;});return k.length?n(DAYS[k[k.length-1]].budget):0;})();
-  D.draft=src?JSON.parse(JSON.stringify(src)):{budget:isSun?lastB:0,online:0,other:0,notes:"",services:isSun?[mkSvc("8am"),mkSvc("10am")]:[]};
+  D.draft=src?JSON.parse(JSON.stringify(src)):{budget:isSun?lastBudget(iso):0,online:0,other:0,notes:"",services:isSun?[mkSvc("8am"),mkSvc("10am")]:[]};
   if(isSun&&!D.draft.services.length)D.draft.services=[mkSvc("8am"),mkSvc("10am")]; // e.g. online giving posted before Sunday is entered
+  if(hk)addHoliday(iso,hk);
   renderSheet();
 }
 function mkSvc(type){var t=svcType(type);return {id:uid(),type:type,name:t.name,time:t.time,inPerson:"",kids:"",online:"",offering:newOffering("")};}
@@ -766,12 +828,12 @@ async function saveDay(){
   try{ if(empty){ if(prev)await dbDelete(iso); delete DAYS[iso]; } else { DAYS[iso]=dt; await dbSave(iso); } }
   catch(e){ if(prev)DAYS[iso]=prev;else delete DAYS[iso]; dbFail(e); return; }
   closeSheet();
-  if(new Date(iso+"T12:00:00").getDay()===0&&!empty)S.week=iso;
-  if(sundays().indexOf(S.week)<0)S.week=defaultWeek();
+  if(!empty){S.week=weekSunday(iso);}
+  if(weeks().indexOf(S.week)<0)S.week=defaultWeek();
   rerender();toast("Saved "+fD(iso,{month:"short",day:"numeric"}));
 }
-async function delDay(){if(!confirm("Delete everything entered for this day?"))return;try{await dbDelete(D.iso);}catch(e){dbFail(e);return;}delete DAYS[D.iso];closeSheet();if(sundays().indexOf(S.week)<0)S.week=defaultWeek();rerender();toast("Day removed");}
-document.addEventListener("keydown",function(e){if(e.key==="Escape"&&D.iso)closeSheet();});
+async function delDay(){if(!confirm("Delete everything entered for this day?"))return;try{await dbDelete(D.iso);}catch(e){dbFail(e);return;}delete DAYS[D.iso];closeSheet();if(weeks().indexOf(S.week)<0)S.week=defaultWeek();rerender();toast("Day removed");}
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&(D.iso||document.getElementById("sp-date")))closeSheet();});
 
 /* ═══════════════════ CHARTS (inline SVG + hover tooltips) ═══════════════════ */
 var CW=720,CH=260,PL=52,PR=16,PT=16,PB=34;
@@ -850,10 +912,10 @@ function pgTrends(){
 
 /* ═══════════════════ WEEKLY LOG ═══════════════════ */
 function pgLog(){
-  var keys=sundays().slice().reverse();
-  var rows=keys.map(function(k){var w=weekStats(k),v=w.offering-w.budget;return '<tr onclick="openDay(\''+k+'\')"><td style="font-weight:600">'+fD(k)+'</td><td class="r">'+fC(w.budget,0)+'</td><td class="r" style="font-weight:600">'+fC(w.offering,0)+'</td><td class="r"><span class="delta '+(v>=0?"up":"down")+'">'+(v>=0?"▲ +":"▼ −")+fC(Math.abs(v),0)+'</span></td><td class="r">'+w.att8+'</td><td class="r">'+w.att10+'</td><td class="r" style="font-weight:600">'+w.attendance+'</td><td class="r" style="color:var(--label-2)">'+w.onlineViews+'</td><td class="r"><button class="btn btn-sm" onclick="event.stopPropagation();printWeek(\''+k+'\')">Print</button></td></tr>';}).join("");
-  return '<div class="ph"><div><div class="eyebrow">'+keys.length+' Sundays logged · tap a row to open it</div><div class="pt">Weekly Log</div></div><button class="btn btn-navy" onclick="openDay(\''+nextSunday()+'\')">+ Add Sunday</button></div>'+
-    '<div class="card" style="padding:0;overflow:hidden"><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Week of</th><th class="r">Budget</th><th class="r">Giving</th><th class="r">vs. Budget</th><th class="r">8:00</th><th class="r">10:00</th><th class="r">Attendance</th><th class="r">Online</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div></div>';
+  var keys=weeks().slice().reverse();
+  var rows=keys.map(function(k){var w=weekStats(k),v=w.offering-w.budget;return '<tr onclick="openDay(\''+k+'\')"><td style="font-weight:600">'+fD(k)+'</td><td class="r">'+fC(w.budget,0)+'</td><td class="r" style="font-weight:600">'+fC(w.offering,0)+'</td><td class="r"><span class="delta '+(v>=0?"up":"down")+'">'+(v>=0?"▲ +":"▼ −")+fC(Math.abs(v),0)+'</span></td><td class="r">'+w.att8+'</td><td class="r">'+w.att10+'</td><td class="r">'+(w.attSpecial||"—")+'</td><td class="r" style="font-weight:600">'+w.attendance+'</td><td class="r" style="color:var(--label-2)">'+w.onlineViews+'</td><td class="r"><button class="btn btn-sm" onclick="event.stopPropagation();printWeek(\''+k+'\')">Print</button></td></tr>'+midweekDays(k).map(logMidRow).join("");}).join("");
+  return '<div class="ph"><div><div class="eyebrow">'+keys.length+' weeks logged · tap a row to open it</div><div class="pt">Weekly Log</div></div><div class="fr"><button class="btn btn-navy" onclick="openDay(\''+nextSunday()+'\')">+ Add Sunday</button><button class="btn" onclick="openSpecial()">+ Add Weekday / Holiday</button></div></div>'+
+    '<div class="card" style="padding:0;overflow:hidden"><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Week of</th><th class="r">Budget</th><th class="r">Giving</th><th class="r">vs. Budget</th><th class="r">8:00</th><th class="r">10:00</th><th class="r">Weekday / holiday</th><th class="r">Attendance</th><th class="r">Online</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div></div>';
 }
 /* ═══════════════════ PRINTABLE WEEKLY REPORT ═══════════════════ */
 /* ── printable packet: page 1 = weekly summary, then one offering/count page per service (each its own deposit bag) ── */
@@ -861,11 +923,11 @@ var REP_SKIP={};
 function repToggle(k,on){REP_SKIP[k]=!on;var el=document.getElementById("rp-"+k);if(el)el.classList.toggle("skip",!on);repPaginate();}
 function repPaginate(){var first=true;document.querySelectorAll("#report .rep-page").forEach(function(pg){var vis=!pg.classList.contains("skip");pg.classList.toggle("pb",vis&&!first);if(vis)first=false;});}
 function svcDep(sun,id){var d=(DAYS[sun]&&DAYS[sun].deposit)||{};return (d.svc&&d.svc[id])||{};}
-function setSvcDep(sun,id,k,v){if(!DAYS[sun])return;var d=DAYS[sun].deposit=DAYS[sun].deposit||{};d.svc=d.svc||{};d.svc[id]=d.svc[id]||{};d.svc[id][k]=v;
+function setSvcDep(sun,id,k,v){sunRow(sun);var d=DAYS[sun].deposit=DAYS[sun].deposit||{};d.svc=d.svc||{};d.svc[id]=d.svc[id]||{};d.svc[id][k]=v;
   var tot=document.getElementById("dep-tot");if(tot)tot.textContent=fC(depTotal(sun));
   var row=document.getElementById("dep-"+id+"-"+k);if(row)row.textContent=k==="amount"?(v===""?"—":fC(v)):k==="date"?(v?fD(v,{month:"short",day:"numeric"}):"—"):(v||"—");
   clearTimeout(_depT[sun]);_depT[sun]=setTimeout(function(){dbSave(sun).catch(dbFail);},700);}
-function weekSvcs(sun){var out=[];for(var k=0;k<7;k++){var iso=isoAdd(sun,k);if(DAYS[iso])DAYS[iso].services.forEach(function(s){out.push({iso:iso,s:s});});}return out;}
+function weekSvcs(sun){var out=[];for(var k=6;k>=0;k--){var iso=isoAdd(sun,-k);if(DAYS[iso])DAYS[iso].services.forEach(function(s){out.push({iso:iso,s:s});});}return out;}
 function depAmt(sun,x){var d=svcDep(sun,x.s.id);return d.amount!==undefined&&d.amount!==""?n(d.amount):offTotal(x.s.offering);}
 function depTotal(sun){return weekSvcs(sun).filter(function(x){return offTotal(x.s.offering)>0||svcDep(sun,x.s.id).bag;}).reduce(function(a,x){return a+depAmt(sun,x);},0);}
 function sigs(){
@@ -878,8 +940,8 @@ function repHead(title,sub,kpis){
 }
 /* summary-page charts: last 12 weeks by service — attendance (grouped bars) and giving (two lines). One axis each. */
 function repCharts(sun){
-  var keys=sundays().filter(function(k){return k<=sun;}).slice(-12);
-  var rows=keys.map(function(k){var r={date:k,a8:0,a10:0,g8:0,g10:0};for(var d=0;d<7;d++){var iso=isoAdd(k,d);if(!DAYS[iso])continue;DAYS[iso].services.forEach(function(s){var a=n(s.inPerson)+n(s.kids),g=offTotal(s.offering);if(s.type==="8am"){r.a8+=a;r.g8+=g;}else if(s.type==="10am"){r.a10+=a;r.g10+=g;}});}return r;});
+  var keys=weeks().filter(function(k){return k<=sun;}).slice(-12);
+  var rows=keys.map(function(k){var r={date:k,a8:0,a10:0,g8:0,g10:0};for(var d=0;d<7;d++){var iso=isoAdd(k,-d);if(!DAYS[iso])continue;DAYS[iso].services.forEach(function(s){var a=n(s.inPerson)+n(s.kids),g=offTotal(s.offering);if(s.type==="8am"){r.a8+=a;r.g8+=g;}else if(s.type==="10am"){r.a10+=a;r.g10+=g;}});}return r;});
   if(rows.length<2)return "";
   var C8="#3466B0",C10="#B83280",W=340,H=168,L=34,R=40,T=10,B=24,pw=W-L-R,ph=H-T-B,N=rows.length;
   function nice(v){var p=Math.pow(10,Math.floor(Math.log10(v||1))),q=v/p;return (q<=1?1:q<=2?2:q<=2.5?2.5:q<=5?5:10)*p;}
@@ -912,8 +974,8 @@ function repCharts(sun){
     '<div><h3>Plate giving by service</h3><div class="rc-s">Weekly offering · last '+N+' weeks</div><svg viewBox="0 0 '+W+' '+H+'">'+giv+'</svg>'+leg+'</div></div>';
 }
 function printWeek(sun){
-  var all=sundays(),i=all.indexOf(sun),w=weekStats(sun),p=i>0?weekStats(all[i-1]):null,ly=lyFor(sun),Y=ytd();
-  var days=[];for(var k=0;k<7;k++){var iso=isoAdd(sun,k);if(DAYS[iso])days.push(iso);}
+  var all=weeks(),i=all.indexOf(sun),w=weekStats(sun),p=i>0?weekStats(all[i-1]):null,ly=lyFor(sun),Y=ytd();
+  var days=[];for(var k=6;k>=0;k--){var iso=isoAdd(sun,-k);if(DAYS[iso])days.push(iso);}
   var svcs=weekSvcs(sun);
   var dayOther=days.reduce(function(a,iso){return {online:a.online+n(DAYS[iso].online),other:a.other+n(DAYS[iso].other),plate:a.plate+n(DAYS[iso].plate)};},{online:0,other:0,plate:0});
   var notes=days.map(function(iso){return DAYS[iso].notes?fD(iso,{weekday:"short",month:"short",day:"numeric"})+": "+DAYS[iso].notes:"";}).filter(Boolean);
@@ -994,7 +1056,7 @@ function printWeek(sun){
 }
 function fT12(t){var m=/^(\d{1,2}):(\d{2})/.exec(t||"");if(!m)return "";var h=+m[1];return ((h%12)||12)+":"+m[2]+(h<12?" AM":" PM");}
 var _depT={};
-function setDep(sun,k,v){if(!DAYS[sun])return;DAYS[sun].deposit=DAYS[sun].deposit||{};DAYS[sun].deposit[k]=v;clearTimeout(_depT[sun]);_depT[sun]=setTimeout(function(){dbSave(sun).catch(dbFail);},700);}
+function setDep(sun,k,v){sunRow(sun);DAYS[sun].deposit=DAYS[sun].deposit||{};DAYS[sun].deposit[k]=v;clearTimeout(_depT[sun]);_depT[sun]=setTimeout(function(){dbSave(sun).catch(dbFail);},700);}
 window.addEventListener("beforeprint",function(){if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();});
 function closeReport(){var el=document.getElementById("report");el.style.display="none";el.innerHTML="";document.body.classList.remove("reporting");}
 
@@ -1117,6 +1179,108 @@ function printYears(){
   var el=document.getElementById("report");el.innerHTML=html;el.style.display="block";document.body.classList.add("reporting");el.scrollTop=0;
 }
 
+
+/* ═══════════════════ HOLIDAYS: the same holiday, every year (2026-12-24) ═══════════════════ */
+var HS={key:null,metric:"att"};
+function thanksgiving(y){var d=new Date(y,10,1,12).getDay();return y+"-11-"+String(1+(11-d)%7+21).padStart(2,"0");}
+var HOL_REPORT=HOLIDAYS.concat([
+  {key:"palm",name:"Palm Sunday",sunday:true,on:function(y){return [isoAdd(easter(y),-7)];}},
+  {key:"thx", name:"Sunday before Thanksgiving",sunday:true,on:function(y){return [isoAdd(thanksgiving(y),-4)];}}
+]);
+var HOL_ORDER=["ash","lent","palm","maundy","good","easter","thx","xeve","xday"];
+function holYears(){var a=allYears(),o=[];for(var y=+a[0];y<=+todayIso().slice(0,4);y++)o.push(y);return o;}
+/* one holiday in one year; null = nothing entered. Lenten Wednesdays are averaged per Wednesday. */
+function holStat(h,y){
+  var on=h.on(y),dates=on.filter(function(d){return hasData(DAYS[d]);});if(!dates.length)return null;
+  var r={year:y,dates:dates,att:0,kids:0,kidsKnown:false,online:0,offering:0,parts:[],notes:[],partial:false},attDays=0;
+  dates.forEach(function(d){
+    var day=DAYS[d],st=dayStats(d),svcs=day.services,named=svcs.filter(function(s){return String(s.name||"").indexOf(h.name)===0;});
+    var onSun=!h.sunday&&weekSunday(d)===d,only=onSun&&named.length>0&&named.length<svcs.length;
+    if(only)svcs=named;
+    if(onSun&&!named.length)r.notes.push("Fell on a Sunday, so this is everything entered for that day.");
+    var a=0;svcs.forEach(function(s){
+      var c=n(s.inPerson)+n(s.kids);a+=c;r.kids+=n(s.kids);r.online+=n(s.online);if(s.kids!=null&&s.kids!=="")r.kidsKnown=true;
+      var nm=String(s.name||svcType(s.type).name).replace(h.name+" — ","").replace(/ (Traditional|Encounter)$/,"");
+      var none=!c&&(offTotal(s.offering)>0||n(s.online)>0);
+      if(none){r.partial=true;r.notes.push("No head count was entered for the "+nm+" service, so the total is low.");}
+      if(on.length===1)r.parts.push(nm===h.name?"":nm+" "+(none?"—":c));
+    });
+    if(svcs.length)attDays++;
+    r.att+=a;r.offering+=only?svcs.reduce(function(t,s){return t+offTotal(s.offering);},0):st.offering;
+  });
+  if(!attDays)r.partial=true;
+  if(on.length>1){r.parts=[dates.length+" entered"];var k=attDays||1;r.att=Math.round(r.att/k);r.kids=Math.round(r.kids/k);r.online=Math.round(r.online/k);r.offering=r.offering/dates.length;}
+  r.parts=r.parts.filter(Boolean);return r;
+}
+function holRows(h){return holYears().map(function(y){return {year:y,date:h.on(y)[0],s:holStat(h,y)};}).filter(function(r){return r.s||r.date<=todayIso();});}
+function holPrev(rows,i){for(var j=i-1;j>=0;j--)if(rows[j].s)return rows[j];return null;}
+function holDelta(rows,i,f){
+  var r=rows[i],p=holPrev(rows,i);if(!r.s||!p)return '<span class="delta flat">—</span>';
+  if(f==="att"&&(r.s.partial||p.s.partial))return '<span class="delta flat">not comparable</span>';
+  return delta(r.s[f],p.s[f],f==="offering")+(p.year!==r.year-1?' <span class="card-s">vs. '+p.year+'</span>':'');
+}
+function holList(){return HOL_ORDER.map(function(k){return HOL_REPORT.find(function(h){return h.key===k;});}).filter(function(h){return holRows(h).some(function(r){return r.s;});});}
+function holPick(){
+  var L=holList();if(!L.length)return null;var cur=L.find(function(h){return h.key===HS.key;});if(cur)return cur;
+  var t=new Date(todayIso()+"T12:00:00"),y=t.getFullYear(),gap=function(h){return Math.min.apply(null,h.on(y-1).concat(h.on(y),h.on(y+1)).map(function(d){return Math.abs(new Date(d+"T12:00:00")-t);}));};
+  cur=L.slice().sort(function(a,b){return gap(a)-gap(b);})[0];HS.key=cur.key;return cur;
+}
+function holChart(rows,f,color,fmt,title){
+  var W=innerWidth<760&&!document.body.classList.contains("reporting")?310:560,H=230,T=26,B=30,ph=H-T-B,w=W/rows.length,bw=Math.min(64,w*.56);
+  var mx=Math.max.apply(null,rows.map(function(r){return r.s?r.s[f]:0;}))||1;
+  return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(title+": "+rows.map(function(r){return r.year+" "+(r.s?fmt(r.s[f]):"not entered");}).join(", "))+'" style="width:100%;height:auto;display:block">'+
+    '<line x1="0" x2="'+W+'" y1="'+(H-B)+'" y2="'+(H-B)+'" stroke="var(--grid)"/>'+
+    rows.map(function(r,i){var cx=w*i+w/2,h=r.s?Math.max(1,ph*r.s[f]/mx):0,y=H-B-h,low=r.s&&f==="att"&&r.s.partial,q=Math.min(5,h);
+      return (r.s?'<path d="M'+(cx-bw/2)+' '+(H-B)+'V'+(y+q)+'q0 -'+q+' '+q+' -'+q+'H'+(cx+bw/2-q)+'q'+q+' 0 '+q+' '+q+'V'+(H-B)+'z" fill="'+color+'"'+(low?' fill-opacity=".35"':'')+'/>':'')+
+        '<text x="'+cx+'" y="'+(r.s?y-8:H-B-8)+'" text-anchor="middle" style="font-size:'+(r.s?15:12)+'px;font-weight:'+(r.s?600:400)+'" fill="#3a3f4a">'+(r.s?fmt(r.s[f])+(low?"*":""):W<400?"—":"not entered")+'</text>'+
+        '<text x="'+cx+'" y="'+(H-9)+'" text-anchor="middle" style="font-size:14px" fill="#5d6a82">'+r.year+'</text>';}).join("")+'</svg>';
+}
+function holTable(h,rows,print){
+  var R=print?' class="r"':'',per=h.key==="lent";
+  return '<table class="'+(print?"r-t":"cmp")+'"'+(print?'':' style="min-width:720px"')+'><thead><tr><th>Year</th><th>'+(per?"Wednesdays":"Date")+'</th><th'+R+'>'+(per?"Avg. attendance":"Attendance")+'</th><th'+R+'>Change</th><th'+R+'>Children</th><th'+R+'>Online views</th><th'+R+'>'+(per?"Avg. giving":"Giving")+'</th><th'+R+'>Change</th></tr></thead><tbody>'+
+    rows.slice().reverse().map(function(r){var i=rows.indexOf(r),s=r.s,go=!print&&!per?' onclick="openDay(\''+r.date+'\')" style="cursor:pointer" title="Open this day"':'';
+      var dt=per?(s?s.parts[0]:""):fD(r.date,{weekday:"short",month:"short",day:"numeric"});
+      if(!s)return '<tr'+go+'><td class="k">'+r.year+'</td><td>'+dt+'</td><td colspan="6" style="text-align:center;color:#5d6a82">Not entered</td></tr>';
+      return '<tr'+go+'><td class="k"><b>'+r.year+'</b></td><td>'+dt+'</td><td'+R+'><b>'+s.att+(s.partial?"*":"")+'</b>'+(!per&&s.parts.length>1?'<div class="hol-sub">'+esc(s.parts.join(" · "))+'</div>':'')+'</td><td'+R+'>'+holDelta(rows,i,"att")+'</td><td'+R+'>'+(s.kidsKnown?s.kids:"—")+'</td><td'+R+'>'+(s.online||"—")+'</td><td'+R+'><b>'+fC(s.offering,0)+'</b></td><td'+R+'>'+holDelta(rows,i,"offering")+'</td></tr>';}).join("")+'</tbody></table>';
+}
+function holNotes(rows){
+  var L=[];rows.forEach(function(r){if(r.s)r.s.notes.filter(function(x,i,a){return a.indexOf(x)===i;}).forEach(function(x){L.push(r.year+(r.s.partial?"*":"")+": "+x);});});
+  L.push("Attendance is in person + children. Giving is everything entered for the day: plate, online and other income.");
+  return L.map(esc).join("<br>");
+}
+function holMatrix(f,print){
+  var ys=holYears();
+  return '<table class="'+(print?"r-t":"cmp")+'"'+(print?'':' style="min-width:560px"')+'><thead><tr><th>Holiday</th>'+ys.map(function(y){return '<th'+(print?' class="r"':'')+'>'+y+'</th>';}).join("")+'</tr></thead><tbody>'+
+    holList().map(function(h){return '<tr'+(print?'':' onclick="HS.key=\''+h.key+'\';rerender();window.scrollTo({top:0})" style="cursor:pointer"')+'><td class="k">'+h.name+(h.key==="lent"?' <span class="card-s">(average)</span>':'')+'</td>'+
+      ys.map(function(y){var s=holStat(h,y);return '<td'+(print?' class="r"':'')+'>'+(s?(f==="att"?s.att+(s.partial?"*":""):fC(s.offering,0)):"—")+'</td>';}).join("")+'</tr>';}).join("")+'</tbody></table>';
+}
+function pgHolidays(){
+  var h=holPick();if(!h)return '<div class="ph"><div class="pt">Holidays</div></div><div class="card">No holiday services have been entered yet.</div>';
+  var rows=holRows(h),have=rows.filter(function(r){return r.s;}),r=have[have.length-1],i=rows.indexOf(r),p=holPrev(rows,i),per=h.key==="lent"?" per Wednesday":"";
+  function kpi(t,v,d,sub){return '<div class="card"><div class="card-s">'+t+'</div><div class="pt num" style="font-size:30px;margin:4px 0 6px">'+v+'</div>'+d+' <span class="card-s">'+sub+'</span></div>';}
+  return '<div class="ph"><div><div class="eyebrow">The same holiday, year over year</div><div class="pt">Holidays</div></div><div class="fr"><button class="btn btn-navy" onclick="printHoliday()">🖨 Print holiday report</button></div></div>'+
+    '<div class="card" style="padding:14px 16px;margin-bottom:16px"><div class="chips-y">'+holList().map(function(x){return '<button class="ychip'+(x===h?" on":"")+'" aria-pressed="'+(x===h)+'" onclick="HS.key=\''+x.key+'\';rerender()">'+x.name+'</button>';}).join("")+'</div></div>'+
+    '<div class="grid g3" style="margin-bottom:16px">'+
+      kpi(h.name+" "+r.year+" attendance"+per,r.s.att+(r.s.partial?"*":""),holDelta(rows,i,"att"),p?p.year+": "+p.s.att+(p.s.partial?"*":""):"first year entered")+
+      kpi("Giving"+per,fC(r.s.offering,0),holDelta(rows,i,"offering"),p?p.year+": "+fC(p.s.offering,0):"")+
+      kpi("Children"+per,r.s.kidsKnown?r.s.kids:"—",p&&p.s.kidsKnown&&r.s.kidsKnown?holDelta(rows,i,"kids"):"",p?p.year+": "+(p.s.kidsKnown?p.s.kids:"not recorded"):"")+'</div>'+
+    '<div class="grid g2" style="margin-bottom:16px">'+
+      '<div class="card"><div class="card-h"><div class="card-t">Attendance</div><div class="card-s">in person + children'+per+'</div></div>'+holChart(rows,"att","var(--s-10am)",String,h.name+" attendance")+'</div>'+
+      '<div class="card"><div class="card-h"><div class="card-t">Giving</div><div class="card-s">total for the day'+per+'</div></div>'+holChart(rows,"offering","var(--s-8am)",function(v){return fC(v,0);},h.name+" giving")+'</div></div>'+
+    '<div class="card" style="margin-bottom:16px"><div class="card-h"><div class="card-t">'+h.name+' by year</div><div class="card-s">'+(h.key==="lent"?"average per Wednesday":"tap a year to open that day")+'</div></div><div style="overflow-x:auto">'+holTable(h,rows)+'</div><p class="card-s" style="margin-top:10px">'+holNotes(rows)+'</p></div>'+
+    '<div class="card"><div class="card-h"><div class="card-t">All holidays</div><div class="fr">'+[["att","Attendance"],["giving","Giving"]].map(function(m){return '<button class="btn btn-sm'+(HS.metric===m[0]?" btn-navy":"")+'" aria-pressed="'+(HS.metric===m[0])+'" onclick="HS.metric=\''+m[0]+'\';rerender()">'+m[1]+'</button>';}).join("")+'</div></div><div style="overflow-x:auto">'+holMatrix(HS.metric)+'</div><p class="card-s" style="margin-top:10px">— means nothing was entered for that year. * means a head count is missing, so the number is low.</p></div>';
+}
+function printHoliday(){
+  var h=holPick();if(!h)return;var rows=holRows(h),have=rows.filter(function(r){return r.s;}),r=have[have.length-1];
+  document.getElementById("report").innerHTML='<div class="rep-bar"><div><b>Holiday report</b> · '+h.name+'</div><div class="fr"><button class="btn" onclick="closeReport()">Close</button><button class="btn btn-navy" onclick="window.print()">Print</button></div></div><div class="rep-page">'+
+    repHead(h.name+" — Year over Year",rows[0].year+" – "+rows[rows.length-1].year,[["Giving "+r.year,fC(r.s.offering,0)],["Attendance "+r.year,r.s.att+(r.s.partial?"*":"")]])+
+    '<h3>By year</h3>'+holTable(h,rows,true)+'<div class="r-note">'+holNotes(rows)+'</div>'+
+    '<div class="r-cols"><div><h3>Attendance</h3><div class="r-chart">'+holChart(rows,"att","var(--s-10am)",String,"Attendance")+'</div></div><div><h3>Giving</h3><div class="r-chart">'+holChart(rows,"offering","var(--s-8am)",function(v){return fC(v,0);},"Giving")+'</div></div></div>'+
+    '<h3>All holidays — attendance</h3>'+holMatrix("att",true)+'<h3>All holidays — giving</h3>'+holMatrix("giving",true)+
+    '<div class="r-note">— nothing entered that year. * a head count is missing, so the number is low.</div>'+
+    '<div class="r-foot">Prepared '+new Date().toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})+' by '+esc(S.op||"")+' · delcATTENDANCE</div></div>';
+  var el=document.getElementById("report");el.style.display="block";document.body.classList.add("reporting");el.scrollTop=0;
+}
 
 /* ═══════════════════ SSO: skip login when signed in through the DELC Apps Hub ═══════════════════ */
 (function(){
