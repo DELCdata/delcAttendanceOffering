@@ -700,7 +700,9 @@ function addHoliday(iso,hk){
   rows.forEach(function(r){var s=mkSvc(h.type);s.name=r[0];s.time=r[1];L.push(s);});
 }
 function midweekDays(sun){var o=[];for(var i=6;i>0;i--){var k=isoAdd(sun,-i);if(hasData(DAYS[k]))o.push(k);}return o;}
-function midNames(iso){var o=[],last="";DAYS[iso].services.forEach(function(s){var n=s.name||svcType(s.type).name,i=n.indexOf(" — "),b=i>0?n.slice(0,i):"";o.push(b&&b===last?n.slice(i+3):n);last=b;});return esc(o.join(", "))||"Giving only";} // "Christmas Eve — early, late"
+/* "Christmas Eve — early", "Christmas Eve - 2pm" and "Christmas Eve —2 PM" all split into the holiday and the part after the dash */
+function splitName(s){var x=String(s.name||svcType(s.type).name).replace(/(\d)\s*([ap])\.?m\.?(?![a-z])/gi,function(_,d,p){return d+" "+p.toUpperCase()+"M";}).trim(),m=/^(.*?\S)\s+[—–-]+\s*(\S.*)$/.exec(x);return m?[m[1],m[2]]:[x,""];}
+function midNames(iso){var o=[],last="";DAYS[iso].services.forEach(function(s){var p=splitName(s);o.push(p[1]&&p[0]===last?p[1]:p[0]+(p[1]?" — "+p[1]:""));last=p[0];});return esc(o.join(", "))||"Giving only";} // "Christmas Eve — early, late"
 function midweekCard(sun){
   var days=midweekDays(sun);
   return '<div class="card" style="margin-bottom:16px"><div class="card-h"><div class="card-t">Weekday &amp; holiday services</div><div class="card-s">'+fDs(isoAdd(sun,-6))+' – '+fDs(isoAdd(sun,-1))+' · deposited with Sunday, '+fDs(sun)+'</div></div>'+
@@ -1200,7 +1202,7 @@ function holStat(h,y){
     if(onSun&&!named.length)r.notes.push("Fell on a Sunday, so this is everything entered for that day.");
     var a=0;svcs.forEach(function(s){
       var c=n(s.inPerson)+n(s.kids);a+=c;r.kids+=n(s.kids);r.online+=n(s.online);if(s.kids!=null&&s.kids!=="")r.kidsKnown=true;
-      var nm=String(s.name||svcType(s.type).name).replace(h.name+" — ","").replace(/ (Traditional|Encounter)$/,"");
+      var sp=splitName(s),nm=(sp[0]===h.name&&sp[1]?sp[1]:sp[0]+(sp[1]?" — "+sp[1]:"")).replace(/ (Traditional|Encounter)$/,"");
       var none=!c&&(offTotal(s.offering)>0||n(s.online)>0);
       if(none){r.partial=true;r.notes.push("No head count was entered for the "+nm+" service, so the total is low.");}
       if(on.length===1)r.parts.push(nm===h.name?"":nm+" "+(none?"—":c));
